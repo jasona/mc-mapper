@@ -6,3 +6,5 @@
 *.mcpack
 # The game code the oracle runs writes its log4j output here.
 logs/
+# Local machine-specific environment overrides (MCMAP_JAVA_HOME, etc.).
+.env

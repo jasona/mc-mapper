@@ -18,10 +18,14 @@ pub struct VersionFiles {
 }
 
 impl Install {
-    /// `$MCMAP_MINECRAFT_DIR`, else `~/.minecraft` (Linux and macOS launchers' default on Linux).
+    /// `$MCMAP_MINECRAFT_DIR` (or `.env`), else `%APPDATA%\.minecraft` on Windows or `~/.minecraft`.
     pub fn default_location() -> Option<Install> {
-        if let Some(dir) = std::env::var_os("MCMAP_MINECRAFT_DIR") {
+        if let Some(dir) = crate::config::var_os("MCMAP_MINECRAFT_DIR") {
             return Some(Install { root: dir.into() });
+        }
+        #[cfg(windows)]
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return Some(Install { root: Path::new(&appdata).join(".minecraft") });
         }
         let home = std::env::var_os("HOME")?;
         Some(Install { root: Path::new(&home).join(".minecraft") })

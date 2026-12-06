@@ -11,7 +11,7 @@ use clap::{Parser, Subcommand};
 use mcmap_live::agent::{AgentSource, DEFAULT_PORT};
 use mcmap_live::{spawn, Fix};
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 #[derive(Parser)]
@@ -164,20 +164,10 @@ fn spike(jar: PathBuf, pid: Option<u32>, port: u16, seconds: u64) -> Result<(), 
     let mut src = AgentSource::bind(port, tok.clone()).map_err(|e| format!("port {port}: {e}"))?;
     src.on_status = Some(Box::new(|s| eprintln!("map: {s}")));
     let (rx, _stop) = spawn(Box::new(src));
-    let jcmd = g.java.parent().unwrap().join("jcmd");
-    println!("attaching {} to pid {} (version {}) with {}", jar.display(), g.pid, g.version.as_deref().unwrap_or("?"), jcmd.display());
-    let out = Command::new(&jcmd)
-        .arg(g.pid.to_string())
-        .arg("JVMTI.agent_load")
-        .arg(&jar)
-        .arg(format!("port:{port},token:{tok}"))
-        .output()
-        .map_err(|e| format!("{}: {e}", jcmd.display()))?;
-    let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
-    println!("jcmd: {}", said.trim());
-    if !out.status.success() || !said.contains("return code: 0") {
-        return Err("jcmd did not load the agent; see its output above. Fallback: add -javaagent to the launcher's JVM arguments (README)".into());
-    }
+    println!("attaching {} to pid {} (version {})", jar.display(), g.pid, g.version.as_deref().unwrap_or("?"));
+    let said = mcmap_live::session::attach(&g, &jar, port, &tok)
+        .map_err(|e| format!("{e}. Fallback: add -javaagent to the launcher's JVM arguments (README)"))?;
+    println!("jcmd: {said}");
     print_fixes(rx, seconds)
 }
 

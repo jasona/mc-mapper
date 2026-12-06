@@ -21,7 +21,7 @@ pub enum Watch {
 
 /// Whether a background clipboard watch works in this session.
 pub fn probe() -> Watch {
-    if std::env::var_os("MCMAP_CLIPBOARD_WATCH").is_some_and(|v| v == "0") {
+    if mcmap_data::config::var_os("MCMAP_CLIPBOARD_WATCH").is_some_and(|v| v == "0") {
         return Watch::Unavailable("turned off by MCMAP_CLIPBOARD_WATCH=0".into());
     }
     #[cfg(target_os = "linux")]

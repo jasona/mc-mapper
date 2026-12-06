@@ -36,13 +36,21 @@ pub enum Event {
 pub struct Live {
     pub events: Receiver<Event>,
     pub watch: Watch,
+    attach_tx: Sender<()>,
     _stoppers: Vec<Stopper>,
+}
+
+impl Live {
+    /// Scan for a running Minecraft client and attach the agent immediately.
+    pub fn attach_now(&self) {
+        let _ = self.attach_tx.send(());
+    }
 }
 
 /// The agent jar: `$MCMAP_AGENT_JAR`, else `target/java/mcmap-agent.jar` under the current
 /// directory or beside the executable's target directory (`xtask agent` builds it there).
 pub fn agent_jar() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("MCMAP_AGENT_JAR") {
+    if let Some(p) = mcmap_data::config::var_os("MCMAP_AGENT_JAR") {
         return Some(PathBuf::from(p));
     }
     let mut c = vec![PathBuf::from("target/java/mcmap-agent.jar")];
@@ -130,47 +138,74 @@ pub fn start(wake: Waker, fixes: Sender<Fix>, replay: Option<ReplaySource>) -> L
         stoppers.push(stop);
     }
 
-    // The session thread: find the game, attach once per process, report changes.
-    let auto = std::env::var_os("MCMAP_AUTO_ATTACH").is_none_or(|v| v != "0");
+    // The session thread: find the game, attach once per process (or immediately on Attach click),
+    // and tick the fix-age readout. On Windows we avoid spawning `jcmd.exe` every few seconds while
+    // idle — we check once at startup (when auto-attach is on) and whenever the user clicks Attach.
+    let (attach_tx, attach_rx) = channel::<()>();
+    let auto = mcmap_data::config::var_os("MCMAP_AUTO_ATTACH").is_none_or(|v| v != "0");
     std::thread::Builder::new()
         .name("mcmap-session".into())
         .spawn(move || {
             let mut attached: BTreeSet<u32> = BTreeSet::new();
             let mut last: Option<Session> = None;
+            let mut first = true;
             loop {
-                let games = session::running();
-                let now = games.into_iter().next().map(|g| {
-                    let quick_play = g.game_dir.as_deref().and_then(session::quick_play);
-                    Session { game: g, quick_play }
-                });
-                if now != last {
-                    if etx.send(Event::Session(now.clone())).is_err() {
-                        return;
+                let mut manual = false;
+                if !first {
+                    match attach_rx.recv_timeout(Duration::from_secs(3)) {
+                        Ok(()) => {
+                            manual = true;
+                            while attach_rx.try_recv().is_ok() {}
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                     }
-                    wake();
-                    last = now.clone();
                 }
-                if let (Some(s), Some(port)) = (&now, port)
-                    && auto
-                    && !attached.contains(&s.game.pid)
-                {
-                    attached.insert(s.game.pid);
-                    match agent_jar() {
-                        None => note("Game found; build the agent with `cargo run -q -p xtask -- agent` for live position".into()),
-                        Some(jar) => match session::attach(&s.game, &jar, port, &token) {
-                            Ok(_) => note(format!("Agent attached to the game (pid {})", s.game.pid)),
-                            Err(e) => note(e),
-                        },
+                let should_scan = manual || !cfg!(windows) || (first && auto);
+                first = false;
+
+                if should_scan {
+                    let games = session::running();
+                    let now = games.into_iter().next().map(|g| {
+                        let quick_play = g.game_dir.as_deref().and_then(session::quick_play);
+                        Session { game: g, quick_play }
+                    });
+                    if now != last {
+                        if etx.send(Event::Session(now.clone())).is_err() {
+                            return;
+                        }
+                        wake();
+                        last = now.clone();
+                    }
+                    match (&now, port) {
+                        (None, _) if manual => {
+                            if session::find_jcmd().is_none() && cfg!(windows) {
+                                note("jcmd.exe not found; set MCMAP_JAVA_HOME in .env to a JDK".into());
+                            } else {
+                                note("No running Minecraft found".into());
+                            }
+                        }
+                        (Some(s), Some(port)) if manual || (auto && !attached.contains(&s.game.pid)) => {
+                            attached.insert(s.game.pid);
+                            match agent_jar() {
+                                None => note("Agent jar missing; build it once with `cargo xtask agent`".into()),
+                                Some(jar) => match session::attach(&s.game, &jar, port, &token) {
+                                    Ok(_) => note(format!("Agent attached to the game (pid {})", s.game.pid)),
+                                    Err(e) => note(e),
+                                },
+                            }
+                        }
+                        (Some(_), None) if manual => note("Agent socket is unavailable".into()),
+                        _ => {}
                     }
                 }
                 if etx.send(Event::Tick).is_err() {
                     return;
                 }
                 wake();
-                std::thread::sleep(Duration::from_secs(3));
             }
         })
         .expect("spawn session thread");
 
-    Live { events, watch, _stoppers: stoppers }
+    Live { events, watch, attach_tx, _stoppers: stoppers }
 }

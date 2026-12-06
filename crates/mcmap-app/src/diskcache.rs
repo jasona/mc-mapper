@@ -17,14 +17,18 @@ pub const MAX_BYTES: u64 = 1 << 30;
 const MAGIC: &[u8; 4] = b"MCT1";
 
 pub fn root() -> Option<PathBuf> {
-    if cfg!(test) || std::env::var_os("MCMAP_DISK_CACHE").is_some_and(|v| v == "0") {
+    if cfg!(test) || mcmap_data::config::var_os("MCMAP_DISK_CACHE").is_some_and(|v| v == "0") {
         return None;
     }
-    if let Some(d) = std::env::var_os("MCMAP_CACHE_DIR") {
+    if let Some(d) = mcmap_data::config::var_os("MCMAP_CACHE_DIR") {
         return Some(d.into());
     }
     if let Some(d) = std::env::var_os("XDG_CACHE_HOME") {
         return Some(Path::new(&d).join("mcmap"));
+    }
+    #[cfg(windows)]
+    if let Some(d) = std::env::var_os("LOCALAPPDATA") {
+        return Some(Path::new(&d).join("mcmap").join("cache"));
     }
     std::env::var_os("HOME").map(|h| Path::new(&h).join(".cache/mcmap"))
 }
