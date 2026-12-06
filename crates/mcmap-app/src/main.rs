@@ -41,11 +41,11 @@ use tiles::World;
 const DEFAULT_SEED: i64 = -7556262131344217808;
 
 fn art_dir() -> PathBuf {
-    std::env::var_os("MCMAP_ART").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("art/seed-map"))
+    mcmap_data::config::var_os("MCMAP_ART").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("art/seed-map"))
 }
 
 fn pack() -> Option<Arc<RawPack>> {
-    let path = std::env::var_os("MCMAP_PACK").map(PathBuf::from).unwrap_or_else(|| pack_path("26.3"));
+    let path = mcmap_data::config::var_os("MCMAP_PACK").map(PathBuf::from).unwrap_or_else(|| pack_path("26.3"));
     match RawPack::read(&path) {
         Ok(p) => Some(Arc::new(p)),
         Err(e) => {
@@ -57,7 +57,7 @@ fn pack() -> Option<Arc<RawPack>> {
 
 fn init() -> Map {
     let sprites = sprites::Sprites::load(&art_dir()).map_err(|e| eprintln!("mcmap: no marker art ({e})")).ok();
-    let seed = std::env::var("MCMAP_SEED").ok().and_then(|s| seed_from_text(&s)).unwrap_or(DEFAULT_SEED);
+    let seed = mcmap_data::config::var("MCMAP_SEED").and_then(|s| seed_from_text(&s)).unwrap_or(DEFAULT_SEED);
     let pack = pack();
     let mut built_engine = None;
     let world = pack.as_ref().and_then(|p| {
@@ -103,7 +103,7 @@ fn init() -> Map {
     }
     let mut map = Map::new(sprites, world);
     map.chrome = chrome::Chrome::load(&art_dir()).map_err(|e| eprintln!("mcmap: no UI textures ({e})")).ok();
-    map.sprite_demo = std::env::var_os("MCMAP_SPRITE_DEMO").is_some();
+    map.sprite_demo = mcmap_data::config::var_os("MCMAP_SPRITE_DEMO").is_some();
     if let Some(e) = built_engine {
         map.markers.set_engine(Some(e));
     }
@@ -117,11 +117,11 @@ fn init() -> Map {
 fn setup(s: &mut Map, wake: Waker) {
     s.markers.set_waker(wake.clone());
     diskcache::prune_in_background();
-    if std::env::var_os("MCMAP_LIVE").is_some_and(|v| v == "0") {
+    if mcmap_data::config::var_os("MCMAP_LIVE").is_some_and(|v| v == "0") {
         return;
     }
     s.seeds = SeedStore::load(SeedStore::default_path());
-    let replay = std::env::var_os("MCMAP_REPLAY").and_then(|path| {
+    let replay = mcmap_data::config::var_os("MCMAP_REPLAY").and_then(|path| {
         match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| ReplaySource::parse(&t)) {
             Ok(mut r) => {
                 r.looped = true;

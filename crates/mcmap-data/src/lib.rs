@@ -3,6 +3,7 @@
 //! Everything here is plain data with no UI or world-generation dependency, so every other crate
 //! (including the live-position crate) can use it.
 
+pub mod config;
 pub mod install;
 pub mod java;
 pub mod link;

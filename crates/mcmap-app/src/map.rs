@@ -829,6 +829,15 @@ pub fn view(s: &Map, cx: &mut Cx<Map>) -> El {
         }))
         .child(dims)
         .child(button("Relief", s.tiles.relief()).key("relief").on_press(|s: &mut Map| s.tiles.set_relief(!s.tiles.relief())));
+    let agent_live = s.player.as_ref().is_some_and(|p| p.source == SourceKind::Agent) && !s.stale;
+    if s.live.is_some() && !agent_live {
+        bar = bar.child(button("Attach", false).key("attach").on_press(|s: &mut Map| {
+            s.status = "Attaching to Minecraft...".into();
+            if let Some(l) = &s.live {
+                l.attach_now();
+            }
+        }));
+    }
     if s.player.is_some() {
         bar = bar.child(button(if s.follow { "Following" } else { "Follow" }, s.follow).key("follow").on_press_tx(|s: &mut Map, tx: &mut Tx| {
             s.follow = !s.follow;

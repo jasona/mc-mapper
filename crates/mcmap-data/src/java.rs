@@ -5,9 +5,9 @@ use crate::install::{exe, Install, VersionFiles};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// `$MCMAP_JAVA_HOME`, else the launcher's runtime for this version.
+/// `$MCMAP_JAVA_HOME` (or `.env`), else the launcher's runtime for this version.
 pub fn java_home(install: &Install, v: &VersionFiles) -> Result<PathBuf, String> {
-    if let Some(h) = std::env::var_os("MCMAP_JAVA_HOME") {
+    if let Some(h) = crate::config::var_os("MCMAP_JAVA_HOME") {
         return Ok(h.into());
     }
     install.java_home(v)

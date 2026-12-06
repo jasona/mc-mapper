@@ -101,12 +101,17 @@ pub fn wanted(path: &str) -> bool {
             || path.starts_with("data/minecraft/dimension_type/"))
 }
 
-/// Where packs live: `$MCMAP_DATA_DIR`, else `$XDG_DATA_HOME/mcmap`, else `~/.local/share/mcmap`.
+/// Where packs live: `$MCMAP_DATA_DIR` (or `.env`), else `$XDG_DATA_HOME/mcmap`,
+/// else `%LOCALAPPDATA%\mcmap` on Windows or `~/.local/share/mcmap`.
 pub fn data_dir() -> PathBuf {
-    if let Some(d) = std::env::var_os("MCMAP_DATA_DIR") {
+    if let Some(d) = crate::config::var_os("MCMAP_DATA_DIR") {
         return d.into();
     }
     if let Some(d) = std::env::var_os("XDG_DATA_HOME") {
+        return Path::new(&d).join("mcmap");
+    }
+    #[cfg(windows)]
+    if let Some(d) = std::env::var_os("LOCALAPPDATA") {
         return Path::new(&d).join("mcmap");
     }
     let home = std::env::var_os("HOME").unwrap_or_else(|| ".".into());
